@@ -1,12 +1,137 @@
 //! Records that are probably the same company or person (PHP `Duplicates`): same email, same phone (digits only,
 //! 7+), or the same normalised name, among what the current user can see.
 
-use laravel::db::{self, col};
+use std::collections::HashMap;
+
+use laravel::db::{self, Builder, col};
+use laravel::model::Model;
+use serde::Serialize;
 use serde_json::{Value, json};
 
 use super::RecordType;
+use super::list::visible;
+use super::options::brief;
 use crate::i18n::tr;
-use crate::models::User;
+use crate::models::{Account, Contact, Lead, User};
+
+/// Fields a merge can take from any of the records.
+pub fn mergeable(kind: RecordType) -> &'static [&'static str] {
+    match kind {
+        RecordType::Account => &[
+            "name",
+            "industry",
+            "website",
+            "phone",
+            "email",
+            "billing_address",
+            "shipping_address",
+        ],
+        RecordType::Contact => &["first_name", "last_name", "job_title", "email", "phone", "account_id"],
+        _ => &[
+            "first_name",
+            "last_name",
+            "company",
+            "job_title",
+            "email",
+            "phone",
+            "source",
+            "status",
+        ],
+    }
+}
+
+/// Groups of two or more visible records that share any match key, each in id order, with `owner` as `{id, name}`.
+// ponytail: compares every visible record in Rust; fine to tens of thousands, move to indexed normalised columns past that.
+pub async fn groups(kind: RecordType, user: &User) -> laravel::Result<Vec<Vec<Value>>> {
+    let records = records(kind, user, None).await?;
+    let mut parent: Vec<usize> = (0..records.len()).collect();
+    let mut first_with: HashMap<String, usize> = HashMap::new();
+    for (index, record) in records.iter().enumerate() {
+        for key in keys(kind, record) {
+            match first_with.get(&key) {
+                Some(&other) => {
+                    let (root, other_root) = (find(&mut parent, index), find(&mut parent, other));
+                    parent[root] = other_root;
+                }
+                None => {
+                    first_with.insert(key, index);
+                }
+            }
+        }
+    }
+
+    let mut order: Vec<usize> = Vec::new();
+    let mut members: HashMap<usize, Vec<Value>> = HashMap::new();
+    for (index, record) in records.into_iter().enumerate() {
+        let root = find(&mut parent, index);
+        if !members.contains_key(&root) {
+            order.push(root);
+        }
+        members.entry(root).or_default().push(record);
+    }
+    let owners = owner_names(order.iter().flat_map(|root| &members[root])).await?;
+    Ok(order
+        .into_iter()
+        .filter_map(|root| members.remove(&root))
+        .filter(|group| group.len() > 1)
+        .map(|group| {
+            group
+                .into_iter()
+                .map(|mut record| {
+                    let owner = record["owner_id"].as_u64().unwrap_or_default();
+                    record["owner"] = owners.get(&owner).map_or(Value::Null, |name| brief(owner, name));
+                    record
+                })
+                .collect()
+        })
+        .collect())
+}
+
+/// Visible live records of the type as JSON, in id order; only `ids` when given.
+pub async fn records(kind: RecordType, user: &User, ids: Option<&[u64]>) -> laravel::Result<Vec<Value>> {
+    match kind {
+        RecordType::Account => load(Account::query(), user, ids).await,
+        RecordType::Contact => load(Contact::query(), user, ids).await,
+        _ => load(Lead::query(), user, ids).await,
+    }
+}
+
+async fn load<M: Model + Serialize>(
+    query: Builder<M>,
+    user: &User,
+    ids: Option<&[u64]>,
+) -> laravel::Result<Vec<Value>> {
+    let rows = visible(query, user)
+        .await?
+        .when_some(ids, |query, ids| query.filter(col("id").is_in(ids)))
+        .order_by(col("id"))
+        .get()
+        .await?;
+    Ok(rows.iter().map(|row| json!(row)).collect())
+}
+
+async fn owner_names(records: impl Iterator<Item = &Value>) -> laravel::Result<HashMap<u64, String>> {
+    let ids: Vec<u64> = records.filter_map(|record| record["owner_id"].as_u64()).collect();
+    if ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    Ok(User::query()
+        .filter(User::id.is_in(ids))
+        .get()
+        .await?
+        .into_iter()
+        .map(|user| (user.id, user.name))
+        .collect())
+}
+
+fn find(parent: &mut [usize], index: usize) -> usize {
+    let mut root = index;
+    while parent[root] != root {
+        root = parent[root];
+    }
+    parent[index] = root;
+    root
+}
 
 /// Match keys for a record: `e:<email>`, `p:<last 9 digits>`, `n:<normalised name>`.
 pub fn keys(kind: RecordType, record: &Value) -> Vec<String> {

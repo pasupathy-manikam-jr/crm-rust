@@ -34,6 +34,16 @@ impl ListQuery {
         self
     }
 
+    /// `?new=1&account=ID&contact=ID` (from an account or contact page) opens the add form with those filled in; the
+    /// form still checks the user can see them. Null without `new`.
+    pub fn record_defaults(&self) -> Value {
+        if !matches!(self.get("new"), "1" | "true" | "on" | "yes") {
+            return Value::Null;
+        }
+        let id = |key| self.get(key).parse::<u64>().ok().filter(|id| *id > 0);
+        json!({ "account_id": id("account"), "contact_id": id("contact") })
+    }
+
     /// The owner filter: one person's id, `everyone`, or blank.
     pub fn owner_id(&self) -> Option<u64> {
         let owner = self.get("owner");

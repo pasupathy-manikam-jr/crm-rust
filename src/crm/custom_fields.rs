@@ -84,45 +84,45 @@ impl ValidationRule for Valid {
             Some(InputValue::Bool(flag)) => Some(if *flag { "1" } else { "0" }.to_owned()),
             Some(_) => return Err(field.reject("The :attribute field is invalid.")),
         };
-        let Some(text) = text else {
-            return match self.0.required {
-                true => Err(field.reject("The :attribute field is required.")),
-                false => Ok(()),
-            };
-        };
-        let options = || -> Vec<String> {
-            self.0
-                .options
-                .as_ref()
-                .and_then(|options| serde_json::from_value(options.clone()).ok())
-                .unwrap_or_default()
-        };
-        let problem = match self.0.kind.as_str() {
-            "text" if text.chars().count() > 255 => {
-                Some("The :attribute field must not be greater than 255 characters.")
-            }
-            "textarea" if text.chars().count() > 5000 => {
-                Some("The :attribute field must not be greater than 5000 characters.")
-            }
-            "number" => match text.parse::<f64>() {
-                Ok(number) if number.is_finite() && number <= 999_999_999_999.0 => None,
-                Ok(number) if number.is_finite() => Some("The :attribute field must not be greater than 999999999999."),
-                _ => Some("The :attribute field must be a number."),
-            },
-            "date" => text
-                .parse::<Date>()
-                .is_err()
-                .then_some("The :attribute field must be a valid date."),
-            "checkbox" => (!matches!(text.as_str(), "0" | "1" | "true" | "false"))
-                .then_some("The :attribute field must be true or false."),
-            "select" => (!options().contains(&text)).then_some("The selected :attribute is invalid."),
-            _ => None,
-        };
-        problem.map_or(Ok(()), |message| Err(field.reject(message)))
+        problem(&self.0, text.as_deref()).map_or(Ok(()), |message| Err(field.reject(message)))
     }
 
     fn implicit(&self) -> bool {
         true
+    }
+}
+
+/// The first problem with a value for the field (blank is `None`), as an `:attribute` message.
+pub fn problem(field: &FieldDefinition, text: Option<&str>) -> Option<&'static str> {
+    let Some(text) = text else {
+        return field.required.then_some("The :attribute field is required.");
+    };
+    let options = || -> Vec<String> {
+        field
+            .options
+            .as_ref()
+            .and_then(|options| serde_json::from_value(options.clone()).ok())
+            .unwrap_or_default()
+    };
+    match field.kind.as_str() {
+        "text" if text.chars().count() > 255 => Some("The :attribute field must not be greater than 255 characters."),
+        "textarea" if text.chars().count() > 5000 => {
+            Some("The :attribute field must not be greater than 5000 characters.")
+        }
+        "number" => match text.parse::<f64>() {
+            Ok(number) if number.is_finite() && number <= 999_999_999_999.0 => None,
+            Ok(number) if number.is_finite() => Some("The :attribute field must not be greater than 999999999999."),
+            _ => Some("The :attribute field must be a number."),
+        },
+        "date" => text
+            .parse::<Date>()
+            .is_err()
+            .then_some("The :attribute field must be a valid date."),
+        "checkbox" => {
+            (!matches!(text, "0" | "1" | "true" | "false")).then_some("The :attribute field must be true or false.")
+        }
+        "select" => (!options().contains(&text.to_owned())).then_some("The selected :attribute is invalid."),
+        _ => None,
     }
 }
 

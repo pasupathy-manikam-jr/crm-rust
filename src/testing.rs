@@ -15,6 +15,7 @@ pub fn configure() -> ApplicationBuilder {
             ("BCRYPT_ROUNDS", "4"),
             ("APP_PATH_PREFIX", ""),
             ("APP_URL", "http://localhost"),
+            ("ANTHROPIC_API_KEY", ""),
             ("DEMO_LOGINS", "true"),
             ("BROADCAST_CONNECTION", "discard"),
             ("CACHE_STORE", "memory"),

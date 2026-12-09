@@ -7,3 +7,7 @@ pub use password_confirmation::{CONFIRMED_AT, password_recently_confirmed, requi
 mod none_selections;
 
 pub use none_selections::null_none_selections;
+
+mod gates;
+
+pub use gates::{can_manage_catalog, can_manage_users};

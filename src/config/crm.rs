@@ -15,6 +15,9 @@ pub struct Crm {
     /// Offer the seeded logins on the sign-in page. Never on a live server.
     #[env("DEMO_LOGINS", default = false)]
     pub demo_logins: bool,
+    /// Let webhooks call private and local network addresses (local testing only).
+    #[env("WEBHOOKS_ALLOW_PRIVATE", default = false)]
+    pub webhooks_allow_private: bool,
 }
 
 impl Crm {

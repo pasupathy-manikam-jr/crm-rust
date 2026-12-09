@@ -2,21 +2,27 @@
 
 pub mod activities;
 pub mod audit;
+pub mod csv;
 pub mod custom_fields;
 pub mod duplicates;
 pub mod history;
 pub mod list;
+pub mod merge;
 pub mod options;
+pub mod reports;
 pub mod rules;
 pub mod tabs;
+pub mod webhooks;
+pub mod workflows;
 
 use std::collections::HashMap;
 
 use laravel::db::{self, col};
 use laravel::inertia;
+use laravel::prelude::route;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::models::User;
 
@@ -105,6 +111,42 @@ impl RecordType {
         }
     }
 
+    /// The record's page.
+    pub fn url(self, id: u64) -> laravel::Result<String> {
+        use crate::http::handlers::{accounts, cases, contacts, contracts, deals, leads};
+        match self {
+            Self::Account => route!(accounts::show, id),
+            Self::Contact => route!(contacts::show, id),
+            Self::Lead => route!(leads::show, id),
+            Self::Deal => route!(deals::show, id),
+            Self::Case => route!(cases::show, id),
+            Self::Contract => route!(contracts::show, id),
+        }
+    }
+
+    /// A record over the API and in webhook payloads (PHP `RecordResource`): its type, its columns without
+    /// `deleted_at`, and its page.
+    pub fn resource(self, record: &impl Serialize) -> laravel::Result<Value> {
+        let mut fields = match serde_json::to_value(record)? {
+            Value::Object(fields) => fields,
+            _ => Map::new(),
+        };
+        fields.remove("deleted_at");
+        // The generated column is stale on a model just written...
+        if let (Some(Value::String(first)), Some(Value::String(last))) =
+            (fields.get("first_name"), fields.get("last_name"))
+        {
+            let full_name = format!("{first} {last}").trim().to_owned();
+            fields.insert("full_name".to_owned(), Value::String(full_name));
+        }
+        let id = fields.get("id").and_then(Value::as_u64).unwrap_or_default();
+        let mut resource = Map::new();
+        resource.insert("type".to_owned(), json!(self.alias()));
+        resource.extend(fields);
+        resource.insert("url".to_owned(), json!(self.url(id)?));
+        Ok(Value::Object(resource))
+    }
+
     /// Names of the live records among `ids`, by id; deleted and missing records are left out.
     pub async fn names(self, ids: &[u64]) -> laravel::Result<HashMap<u64, String>> {
         if ids.is_empty() {
@@ -131,6 +173,26 @@ impl RecordType {
         match self.owner_id(id).await? {
             Some(owner) => user.can_see_owner(owner).await,
             None => Ok(false),
+        }
+    }
+}
+
+/// The record types with Find duplicates and CSV import/export, as their `{type}` route segment (`accounts`); any
+/// other segment is a 404 before the request is read.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ListType {
+    Accounts,
+    Contacts,
+    Leads,
+}
+
+impl ListType {
+    pub fn kind(self) -> RecordType {
+        match self {
+            Self::Accounts => RecordType::Account,
+            Self::Contacts => RecordType::Contact,
+            Self::Leads => RecordType::Lead,
         }
     }
 }

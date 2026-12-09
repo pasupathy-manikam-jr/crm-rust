@@ -1,9 +1,13 @@
-//! Settings an admin or manager maintains: custom fields, saved list views, web forms, workflow rules, holidays.
+//! Settings an admin or manager maintains: custom fields, saved list views, web forms, workflow rules, webhooks,
+//! holidays.
 
-use laravel::model::model;
+use laravel::crypt::Encrypted;
+use laravel::model::{BelongsTo, model};
 use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 use serde_json::Value;
+
+use crate::models::User;
 
 #[model]
 pub struct FieldDefinition {
@@ -52,6 +56,9 @@ pub struct WebForm {
     pub submissions: u32,
     pub created_at: Option<Timestamp>,
     pub updated_at: Option<Timestamp>,
+
+    #[belongs_to]
+    pub owner: BelongsTo<User>,
 }
 
 #[model]
@@ -66,6 +73,24 @@ pub struct WorkflowRule {
     pub active: bool,
     #[default]
     pub runs_count: u32,
+    pub created_at: Option<Timestamp>,
+    pub updated_at: Option<Timestamp>,
+}
+
+/// A URL told about record changes (`crm::webhooks`): `events` is a JSON list of `<type>.<created|updated|deleted>`,
+/// `secret` signs each delivery and is stored encrypted, as PHP's `encrypted` cast stored it.
+#[model]
+pub struct Webhook {
+    pub id: u64,
+    pub url: String,
+    pub events: Value,
+    #[serde(skip)]
+    pub secret: Encrypted<String>,
+    #[default]
+    pub active: bool,
+    pub last_status: Option<u16>,
+    pub last_error: Option<String>,
+    pub last_sent_at: Option<Timestamp>,
     pub created_at: Option<Timestamp>,
     pub updated_at: Option<Timestamp>,
 }

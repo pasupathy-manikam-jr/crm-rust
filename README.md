@@ -33,7 +33,8 @@ assets (with `APP_PATH_PREFIX=crm-rust`) into an artifact.
   `releases/<sha>`, runs migrations, points `current` at it and restarts the server.
 - Roll back: `scripts/deploy.sh <older-sha>` (the last 3 releases stay on the server).
 - Process: linger is off for the account, so there is no systemd user service; cron runs `~/crm-rust/watchdog.sh`
-  `@reboot` and every minute, starting the server when it isn't running.
+  `@reboot` and every minute, keeping three processes up: `serve`, `schedule:work` (cases:escalate, contracts:remind,
+  mail:sync) and `queue:work` (webhooks, AI quote drafting). Logs in `storage/logs/{server,scheduler,queue}.log`.
 - Apache: `~/ui.staging.oriclabdev.com/public/crm-rust/.htaccess` proxies the path to the app with a `[P]` rule.
   **This host currently answers 403 to `.htaccess` `[P]` rules**, so the proxy needs a server-side change first
   (see PORTING.md, "Blocked").

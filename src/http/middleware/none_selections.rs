@@ -3,7 +3,7 @@ use serde_json::Value;
 
 /// Pickers post "none" for "no choice" (a select can't post an empty option); these fields take it as null, as PHP's
 /// `NullsNoneSelections` and `CustomFieldRules::nullNoneCustomFields` did. Text fields are left alone.
-const PICKERS: [&str; 5] = ["account_id", "contact_id", "deal_id", "quote_id", "source"];
+const PICKERS: [&str; 6] = ["account_id", "contact_id", "deal_id", "quote_id", "source", "team_id"];
 
 #[middleware]
 pub async fn null_none_selections(mut request: Request, next: Next) -> Response {

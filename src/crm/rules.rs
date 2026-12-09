@@ -60,7 +60,7 @@ pub fn reference(rules: Rules, type_field: &'static str, id_field: &str, user: &
         )
 }
 
-fn as_id(value: &InputValue) -> Option<u64> {
+pub fn as_id(value: &InputValue) -> Option<u64> {
     value
         .as_number()
         .and_then(|number| number.as_u64())

@@ -131,3 +131,120 @@ async fn lists_filter_by_dropdown_and_yes_no_fields_and_sort_numbers_numerically
     assert_eq!(names("sort=custom:nope&cf_nope=x", &crew.rep).await.len(), 3);
     Ok(())
 }
+
+#[laravel::test]
+async fn admins_add_fields_with_a_generated_key_and_others_cannot(app: Application) -> laravel::Result<()> {
+    let crew = support::crew().await?;
+
+    app.post("/custom-fields")
+        .from("/custom-fields")
+        .acting_as(&crew.admin)
+        .form([("entity", "account"), ("label", "Fleet size"), ("type", "number")])
+        .await
+        .assert_redirect_back_without_errors();
+    app.post("/custom-fields")
+        .from("/custom-fields")
+        .acting_as(&crew.admin)
+        .form([("entity", "account"), ("label", "Fleet size"), ("type", "text")])
+        .await
+        .assert_redirect_back_without_errors();
+
+    let fields = FieldDefinition::query().order_by(FieldDefinition::id).get().await?;
+    let keys: Vec<&str> = fields.iter().map(|field| field.key.as_str()).collect();
+    assert_eq!(keys, ["fleet_size", "fleet_size_2"]);
+    assert_eq!((fields[0].position, fields[1].position), (1, 2));
+    assert!(fields[0].active && !fields[0].required);
+    app.post("/custom-fields")
+        .acting_as(&crew.manager)
+        .form([("entity", "account"), ("label", "X"), ("type", "text")])
+        .await
+        .assert_forbidden();
+    app.get("/custom-fields").acting_as(&crew.rep).await.assert_forbidden();
+    app.get("/custom-fields")
+        .acting_as(&crew.admin)
+        .await
+        .assert_inertia()
+        .component("custom-fields/index")
+        .equals("fields.1.key", "fleet_size_2")
+        .equals("types.5", json!({ "value": "select", "label": "Dropdown" }));
+    Ok(())
+}
+
+#[laravel::test]
+async fn dropdowns_need_choices_and_the_type_cannot_change_later(app: Application) -> laravel::Result<()> {
+    let crew = support::crew().await?;
+
+    app.post("/custom-fields")
+        .acting_as(&crew.admin)
+        .form([
+            ("entity", "lead"),
+            ("label", "Region"),
+            ("type", "select"),
+            ("options", ""),
+        ])
+        .await
+        .assert_invalid_messages(&[("options", "List at least one choice, one per line.")]);
+    app.post("/custom-fields")
+        .acting_as(&crew.admin)
+        .form([
+            ("entity", "lead"),
+            ("label", "Region"),
+            ("type", "text"),
+            ("options", "North"),
+        ])
+        .await
+        .assert_invalid_messages(&[("options", "Only dropdown fields have choices.")]);
+
+    let field = field("region", "Region", "select", false, Some(json!(["North"]))).await?;
+    app.put(format!("/custom-fields/{}", field.id))
+        .acting_as(&crew.admin)
+        .form([("label", "Region"), ("type", "text"), ("options", "North\nSouth")])
+        .await
+        .assert_invalid(&["type"]);
+    app.put(format!("/custom-fields/{}", field.id))
+        .from("/custom-fields")
+        .acting_as(&crew.admin)
+        .form([
+            ("label", "Area"),
+            ("options", " North\r\nSouth\n\nNorth"),
+            ("required", "yes"),
+            ("active", "inactive"),
+        ])
+        .await
+        .assert_redirect_back_without_errors();
+    let field = FieldDefinition::find_or_fail(field.id).await?;
+    assert_eq!(
+        (field.label.as_str(), field.options, field.required, field.active),
+        ("Area", Some(json!(["North", "South"])), true, false)
+    );
+    Ok(())
+}
+
+#[laravel::test]
+async fn deleting_a_field_removes_it_and_its_values_but_only_admins_may(app: Application) -> laravel::Result<()> {
+    let crew = support::crew().await?;
+    let vip = field("vip", "VIP", "checkbox", false, None).await?;
+    field("tier", "Tier", "text", false, None).await?;
+    let account = create!(Account {
+        name: "Teraju",
+        custom_fields: json!({ "vip": true, "tier": "Gold" }),
+        owner_id: crew.rep.id
+    })
+    .await?;
+
+    app.delete(format!("/custom-fields/{}", vip.id))
+        .acting_as(&crew.rep)
+        .await
+        .assert_forbidden();
+    app.delete(format!("/custom-fields/{}", vip.id))
+        .acting_as(&crew.admin)
+        .await
+        .assert_redirect();
+
+    assert!(FieldDefinition::find(vip.id).await?.is_none());
+    assert_eq!(
+        Account::find_or_fail(account.id).await?.custom_fields,
+        Some(json!({ "tier": "Gold" }))
+    );
+    Ok(())
+}

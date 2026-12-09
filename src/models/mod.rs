@@ -1,5 +1,6 @@
 mod activity;
 mod admin;
+mod mail;
 mod personal_access_token;
 mod records;
 mod sales;
@@ -8,7 +9,9 @@ mod team;
 mod user;
 
 pub use activity::{Activity, Attachment, AuditLog, Note};
+pub use admin::Webhook;
 pub use admin::{FieldDefinition, Holiday, SavedView, WebForm, WorkflowRule};
+pub use mail::{InboundEmail, Mailbox};
 pub use personal_access_token::PersonalAccessToken;
 pub use records::{Account, Contact, Deal, Lead, Stage};
 pub use sales::{Product, Quote, QuoteItem};

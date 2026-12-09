@@ -2,7 +2,7 @@
 
 use serde_json::{Value, json};
 
-use super::{RecordType, custom_fields};
+use super::RecordType;
 use crate::i18n::t;
 use crate::models::{Account, Contact, Stage, User};
 
@@ -90,44 +90,11 @@ pub fn person(user: Option<&User>) -> Value {
     user.map_or(Value::Null, |user| brief(user.id, &user.name))
 }
 
-/// The columns the CSV import dialog maps (PHP `CsvSchema::fields`): `{value, label, required}`, then active custom
-/// fields as `custom:<key>`.
+/// The columns the CSV import dialog maps (PHP `ListsRecords::csvFields`): `{value, label, required}`.
 pub async fn csv_fields(kind: RecordType) -> laravel::Result<Vec<Value>> {
-    let builtin: &[(&str, &str, bool)] = match kind {
-        RecordType::Account => &[
-            ("name", "Company name", true),
-            ("industry", "Industry", false),
-            ("website", "Website", false),
-            ("phone", "Phone", false),
-            ("email", "Email", false),
-            ("billing_address", "Billing address", false),
-            ("shipping_address", "Shipping address", false),
-        ],
-        RecordType::Contact => &[
-            ("first_name", "First name", true),
-            ("last_name", "Last name", true),
-            ("job_title", "Job title", false),
-            ("email", "Email", false),
-            ("phone", "Phone", false),
-            ("account", "Account", false),
-        ],
-        _ => &[
-            ("first_name", "First name", true),
-            ("last_name", "Last name", true),
-            ("company", "Company", false),
-            ("job_title", "Job title", false),
-            ("email", "Email", false),
-            ("phone", "Phone", false),
-            ("source", "Source", false),
-            ("status", "Status", false),
-        ],
-    };
-    let custom = custom_fields::active_for(kind).await?;
-    Ok(builtin
-        .iter()
-        .map(|(value, label, required)| json!({ "value": value, "label": t(label), "required": required }))
-        .chain(custom.into_iter().map(|field| {
-            json!({ "value": format!("custom:{}", field.key), "label": t(&field.label), "required": field.required })
-        }))
+    Ok(super::csv::columns(kind)
+        .await?
+        .into_iter()
+        .map(|column| json!({ "value": column.field, "label": t(&column.label), "required": column.required }))
         .collect())
 }

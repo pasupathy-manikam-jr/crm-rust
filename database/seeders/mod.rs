@@ -1,10 +1,10 @@
 use laravel::db::seeder;
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::numeric::Decimal;
 use laravel::time::ToSpan;
 
 use crate::clock;
-use crate::models::{Account, Activity, Contact, Deal, Lead, Note, Product, Stage, Team, User};
+use crate::models::{Account, Activity, Contact, Contract, Deal, Lead, Note, Product, Stage, SupportCase, Team, User};
 
 /// Seeded accounts, one per role: (name, email, password, role). With DEMO_LOGINS=true the login page also offers
 /// them as one-click logins, so never enable that flag on a live server.
@@ -111,6 +111,8 @@ pub async fn database() -> laravel::Result<()> {
     }
 
     demo_records().await?;
+    demo_cases().await?;
+    demo_contracts().await?;
 
     if !Product::query().exists().await? {
         for (name, sku, price, tax) in PRODUCTS {
@@ -133,12 +135,7 @@ async fn demo_records() -> laravel::Result<()> {
     if Account::query().exists().await? {
         return Ok(());
     }
-    let emails: Vec<&str> = LOGINS.iter().map(|login| login.1).collect();
-    let owners = User::query()
-        .filter(User::email.is_in(emails))
-        .order_by(User::id.asc())
-        .get()
-        .await?;
+    let owners = demo_owners().await?;
     let stages = Stage::query().order_by(Stage::position.asc()).get().await?;
     let mut people = PEOPLE.iter().cycle();
     let mut n: usize = 0;
@@ -289,6 +286,109 @@ async fn demo_records() -> laravel::Result<()> {
     }
 
     Ok(())
+}
+
+/// A few cases per demo login: some within SLA, one past it, one resolved. Skipped once any case exists.
+async fn demo_cases() -> laravel::Result<()> {
+    if SupportCase::query().exists().await? {
+        return Ok(());
+    }
+    let subjects = [
+        "Tracker offline since this morning",
+        "Wrong mileage on the monthly report",
+        "Add two drivers to the fleet portal",
+        "Invoice shows the old tax rate",
+    ];
+    for owner in demo_owners().await? {
+        let accounts = Account::query()
+            .filter(Account::owner_id.eq(owner.id))
+            .order_by(Account::id.asc())
+            .get()
+            .await?;
+        for (i, (priority, hours_ago)) in [("urgent", 1), ("high", 30), ("normal", 2), ("low", 50)]
+            .into_iter()
+            .enumerate()
+        {
+            let Some(account) = accounts.get(i % accounts.len().max(1)) else {
+                break;
+            };
+            let mut case = create!(SupportCase {
+                subject: subjects[i],
+                description: Some("Reported by phone; the customer is waiting for an update.".to_owned()),
+                priority,
+                status: "open",
+                account_id: Some(account.id),
+                contact_id: first_contact(account).await?,
+                created_at: laravel::now().timestamp() - (hours_ago as i64).hours(),
+                owner_id: owner.id,
+            })
+            .await?;
+            if i == 3 {
+                update!(case { status: "resolved" }).await?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Two contracts per demo login: one inside its renewal window, one later in the year. Skipped once any exists.
+async fn demo_contracts() -> laravel::Result<()> {
+    if Contract::query().exists().await? {
+        return Ok(());
+    }
+    let names = [
+        "Annual support",
+        "Fleet tracking subscription",
+        "Maintenance plan",
+        "SaaS licence",
+    ];
+    let mut n: usize = 0;
+    for owner in demo_owners().await? {
+        let accounts = Account::query()
+            .filter(Account::owner_id.eq(owner.id))
+            .order_by(Account::id.asc())
+            .get()
+            .await?;
+        for (i, days_left) in [20_i64, 150].into_iter().enumerate() {
+            let Some(account) = accounts.get((i * 2 + 1) % accounts.len().max(1)) else {
+                break;
+            };
+            n += 1;
+            let end = clock::today().checked_add(days_left.days())?;
+            let start = end.checked_sub(1.year())?;
+            create!(Contract {
+                name: format!("{} {}", names[n % names.len()], start.year()),
+                account_id: account.id,
+                contact_id: first_contact(account).await?,
+                status: "active",
+                start_date: start,
+                end_date: end,
+                value: Decimal::from(i64::try_from(2_000 + (n * 13_337) % 78_000).unwrap_or(2_000)),
+                renewal_terms: Some("Renews yearly; 30 days written notice to cancel.".to_owned()),
+                notice_days: 30_u16,
+                owner_id: owner.id,
+            })
+            .await?;
+        }
+    }
+    Ok(())
+}
+
+async fn demo_owners() -> laravel::Result<Vec<User>> {
+    let emails: Vec<&str> = LOGINS.iter().map(|login| login.1).collect();
+    User::query()
+        .filter(User::email.is_in(emails))
+        .order_by(User::id.asc())
+        .get()
+        .await
+}
+
+async fn first_contact(account: &Account) -> laravel::Result<Option<u64>> {
+    Contact::query()
+        .filter(Contact::account_id.eq(account.id))
+        .order_by(Contact::id.asc())
+        .value(Contact::id)
+        .await
 }
 
 fn subject_verb(activity_type: &str) -> &'static str {

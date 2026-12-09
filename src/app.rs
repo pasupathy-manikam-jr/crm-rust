@@ -34,6 +34,7 @@ pub fn configure() -> ApplicationBuilder {
                 .channels(routes::channels::routes)
                 .health("/up");
         })
+        .with_events(|events, _| crate::listeners::register_record_listeners(events))
         .with_views(|views, config| {
             views.share("base", config.section::<Crm>().base_path());
         })

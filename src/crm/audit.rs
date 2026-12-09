@@ -76,7 +76,7 @@ fn id_of(record: &Value) -> u64 {
     record.get("id").and_then(Value::as_u64).unwrap_or_default()
 }
 
-async fn write(
+pub async fn write(
     kind: RecordType,
     id: u64,
     event: &str,
