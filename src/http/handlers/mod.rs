@@ -1,6 +1,14 @@
+pub mod accounts;
+pub mod activities;
+pub mod attachments;
 pub mod confirm_password;
+pub mod contacts;
 pub mod dashboard;
+pub mod deals;
+pub mod emails;
+pub mod leads;
 pub mod locale;
+pub mod notes;
 pub mod password_reset;
 pub mod session;
 pub mod settings;

@@ -20,6 +20,7 @@ reused as is. ✅ done and tested · 🟡 partly done · ⬜ to do.
 - ✅ Shared props (name, locale(s), translations once-prop, currency, savedViews, customFields, auth.can,
   dueActivities, breachedCases, sidebarOpen)
 - ✅ Seeder: demo logins (Zx123456), team, stages, products, sample accounts/contacts/deals/leads/activities/notes
+  (lead sources/statuses use the PHP enum values)
 - ⬜ Seeder: demo cases and contracts (with those modules)
 - ⬜ Validation messages in ms / zh_CN (the framework's messages are English)
 
@@ -45,11 +46,25 @@ reused as is. ✅ done and tested · 🟡 partly done · ⬜ to do.
 ## CRM
 
 - ✅ Dashboard (pipeline, weighted, won this month, win rate, new leads, my due tasks, closing soon; by visibility)
-- ⬜ Leads (list/filters/sort/custom fields, create, show with tabs, update, delete) + convert
-- ⬜ Deals (+ stage move / board), accounts, contacts
-- ⬜ Activities (list, calendar, reschedule, done), notes, attachments, history, emails
+- ✅ Accounts, contacts, leads: list (search, owner, sort, `cf_*` filters, `custom:<key>` sort), create (duplicate
+  warning toast), show with tabs, update, soft delete (an account's contacts keep going without it); lead convert
+  (new/existing account, contact, optional deal, one locked transaction, twice → error toast)
+- ✅ Deals: board (closed > 90 days drop off) and list, create/show/update/delete, `PATCH /deals/{deal}/stage`;
+  probability and `closed_at` follow the stage in `Deal` model hooks
+- ✅ Activities: My tasks tabs + counts, calendar (whole weeks, Monday first), log/edit/delete, done toggle,
+  reschedule (keeps the time, 09:00 if none); notes (author or admin deletes); attachments (`local` disk,
+  `attachments/<type>`, pdf/office/images/txt/zip ≤ 10 MB, download only while the record is visible; uploader or
+  admin deletes, file removed too); history tab; `POST /emails` (30/min, from the user's name, reply-to the user,
+  logged as a done email activity)
+- ✅ Audit log written by the handlers (`created`/`updated`/`deleted`, `{field: [old, new]}`, `custom:<key>`)
+- ✅ Custom field values on records: validated per field, stored typed, kept when the field is deactivated
+- 🟡 Differences from PHP: a form's rules that depend on the user (owner, visible account/contact/record, custom
+  fields) run only once its own fields decode, so a form missing a required field shows those errors first and
+  the rest on the next submit (the pickers only offer valid choices). Audit is written by the handlers, not model
+  events, so bulk updates (an account's contacts losing their account on delete) are not logged, as in PHP. The
+  reschedule toast's date ("7 Oct") isn't translated. Activity CRUD isn't audit-logged (PHP didn't either).
 - ⬜ Saved views, search, CSV import/export, duplicates + merge, reports
-- ⬜ Custom fields, products, users, teams, holidays, web forms (+ public submit)
+- ⬜ Custom field admin page, products, users, teams, holidays, web forms (+ public submit)
 - ⬜ Quotes (+ items, status, approvals)
 - ⬜ Support cases with SLA (business hours, holidays) + `cases:escalate` every 15 min
 - ⬜ Contracts (+ renew) + `contracts:remind` daily 07:10

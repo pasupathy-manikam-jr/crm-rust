@@ -72,8 +72,8 @@ const PEOPLE: [(&str, &str, &str); 20] = [
     ("Hui Min", "Chua", "Accountant"),
 ];
 
-const LEAD_SOURCES: [&str; 5] = ["web", "referral", "event", "cold_call", "email"];
-const LEAD_STATUSES: [&str; 4] = ["new", "contacted", "qualified", "unqualified"];
+const LEAD_SOURCES: [&str; 5] = ["website", "referral", "event", "phone", "email"];
+const LEAD_STATUSES: [&str; 4] = ["new", "contacted", "qualified", "lost"];
 const ACTIVITY_TYPES: [&str; 4] = ["task", "call", "meeting", "email"];
 
 #[seeder(default, without_events)]

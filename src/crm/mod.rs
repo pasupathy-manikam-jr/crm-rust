@@ -1,11 +1,44 @@
 //! Behaviour shared by the CRM record types (PHP `CrmRecords`, `CrmRecord`, `Owned`, `ListsRecords`).
 
 pub mod activities;
+pub mod audit;
+pub mod custom_fields;
+pub mod duplicates;
+pub mod history;
+pub mod list;
+pub mod options;
+pub mod rules;
+pub mod tabs;
 
 use std::collections::HashMap;
 
 use laravel::db::{self, col};
+use laravel::inertia;
+use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::models::User;
+
+/// 404 unless the user may see the record: PHP's visibility scope and soft deletes made such a record "not found".
+pub async fn ensure_visible(user: &User, owner_id: u64, deleted_at: Option<Timestamp>) -> laravel::Result<()> {
+    laravel::abort_if(deleted_at.is_some() || !user.can_see_owner(owner_id).await?, 404)
+}
+
+/// A toast on the next page (`success`, `warning` or `error`).
+pub fn toast(kind: &str, message: impl Into<String>) -> laravel::Result<()> {
+    inertia::flash("toast", json!({ "type": kind, "message": message.into() }))
+}
+
+/// A model as its page reads it, with loaded relationships replaced by the slim shapes PHP eager-loaded
+/// (`owner:id,name`, ...).
+pub fn to_json(record: &impl Serialize, relations: impl IntoIterator<Item = (&'static str, Value)>) -> Value {
+    let mut value = json!(record);
+    if let Some(object) = value.as_object_mut() {
+        object.extend(relations.into_iter().map(|(key, related)| (key.to_owned(), related)));
+    }
+    value
+}
 
 /// The record types activities, notes, files and history attach to, by their short `*_type` alias.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -91,5 +124,13 @@ impl RecordType {
             .filter(col("id").eq(id) & col("deleted_at").is_null())
             .value::<u64>("owner_id")
             .await
+    }
+
+    /// Whether the record exists, isn't deleted, and is within the user's visibility.
+    pub async fn is_visible_to(self, id: u64, user: &User) -> laravel::Result<bool> {
+        match self.owner_id(id).await? {
+            Some(owner) => user.can_see_owner(owner).await,
+            None => Ok(false),
+        }
     }
 }
