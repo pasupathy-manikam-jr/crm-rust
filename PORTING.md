@@ -1,0 +1,53 @@
+# Porting checklist
+
+Source: `pasupathy-manikam-jr/crm` (PHP). Spec = the PHP controllers, models, requests and tests; the React pages are
+reused as is. ✅ done and tested · 🟡 partly done · ⬜ to do.
+
+## Blocked
+
+- **Staging proxy.** Apache on the staging box answers `403 Forbidden` to any `.htaccess` `RewriteRule ... [P]`
+  (checked 2026-12-09 with a listener on 127.0.0.1:8202 that answered locally; plain rewrites and `RequestHeader`
+  work). Needs a server-side fix (e.g. allow proxying to 127.0.0.1:8202 for this vhost/path in WHM's Apache
+  include, or a ProxyPass for `/crm-rust`). Until then nothing is deployed. The `.htaccess` is in place.
+- **Linger is off** for the staging account, so the server is kept up by cron (`@reboot` + a per-minute watchdog)
+  instead of a systemd user service.
+
+## Foundation
+
+- ✅ Laravel for Rust 0.3 skeleton, MySQL, migrations for every PHP table (spatie roles → `users.role`)
+- ✅ Subfolder support: APP_PATH_PREFIX nests the routes, SESSION_PATH, asset URLs in the root view
+- ✅ Locale: user → cookie → Accept-Language; `lang/ms.json`, `lang/zh_CN.json`; `POST /locale`
+- ✅ Shared props (name, locale(s), translations once-prop, currency, savedViews, customFields, auth.can,
+  dueActivities, breachedCases, sidebarOpen)
+- ✅ Seeder: demo logins (Zx123456), team, stages, products, sample accounts/contacts/deals/leads/activities/notes
+- ⬜ Seeder: demo cases and contracts (with those modules)
+- ⬜ Validation messages in ms / zh_CN (the framework's messages are English)
+
+## Auth and settings
+
+- ✅ Login (5/min throttle per email+IP, remember me, demo logins), logout, welcome page
+- ⬜ Two-factor challenge on login, enable/confirm/disable 2FA, recovery codes (port from cp4-rust)
+- ⬜ Confirm password, forgot / reset password (mail: log driver on staging)
+- ⬜ Settings: profile, security (password), appearance, user guide, API tokens
+
+## CRM
+
+- ✅ Dashboard (pipeline, weighted, won this month, win rate, new leads, my due tasks, closing soon; by visibility)
+- ⬜ Leads (list/filters/sort/custom fields, create, show with tabs, update, delete) + convert
+- ⬜ Deals (+ stage move / board), accounts, contacts
+- ⬜ Activities (list, calendar, reschedule, done), notes, attachments, history, emails
+- ⬜ Saved views, search, CSV import/export, duplicates + merge, reports
+- ⬜ Custom fields, products, users, teams, holidays, web forms (+ public submit)
+- ⬜ Quotes (+ items, status, approvals)
+- ⬜ Support cases with SLA (business hours, holidays) + `cases:escalate` every 15 min
+- ⬜ Contracts (+ renew) + `contracts:remind` daily 07:10
+- ⬜ Workflow rules
+- ⬜ REST API v1 (tokens with read/write abilities) + webhooks (queued, signed)
+- ⬜ Mailboxes, inbox, email-to-case (`mail:sync`); staging uses the log mail driver (the PHP staging .env has
+  MAIL_MAILER=log too)
+
+## Deploy
+
+- ✅ CI (fmt, clippy, tests on MySQL, frontend types/lint/build), Release workflow (zigbuild glibc 2.28 bundle)
+- ✅ `scripts/deploy.sh` (releases/<sha>, `current`, rollback), `scripts/watchdog.sh`
+- ⬜ First deploy — blocked on the proxy above
