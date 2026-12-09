@@ -26,9 +26,21 @@ reused as is. ✅ done and tested · 🟡 partly done · ⬜ to do.
 ## Auth and settings
 
 - ✅ Login (5/min throttle per email+IP, remember me, demo logins), logout, welcome page
-- ⬜ Two-factor challenge on login, enable/confirm/disable 2FA, recovery codes (port from cp4-rust)
-- ⬜ Confirm password, forgot / reset password (mail: log driver on staging)
-- ⬜ Settings: profile, security (password), appearance, user guide, API tokens
+- ✅ Two-factor (Fortify, confirm + confirmPassword): enable/confirm/disable, QR code, secret key, recovery codes
+  (+ regenerate), login challenge (code or recovery code, 5/min per challenged user), Fortify's
+  `ensureStateIsValid` on the security page. Secrets/codes stored as Fortify stores them (serialized + encrypted).
+- ✅ Confirm password (3 h timeout), confirmed-password-status, `require_password` on /settings/security and the
+  2FA endpoints (423 for JSON)
+- ✅ Forgot / reset password on the framework's `Passwords` (cache-stored tokens, 60 min, built-in
+  `ResetPasswordEmail`). Differences from PHP: an unknown email gets the same "We have emailed your password reset
+  link." answer (PHP shows "We can't find a user…"), and a repeat request within 60 s is silently skipped. The mail
+  is **queued**, so staging needs a `queue:work` process (not in `watchdog.sh` yet) for the log driver to see it.
+- ✅ Settings: /settings → profile, profile edit/update (email change clears `email_verified_at`; no delete),
+  security + password update (6/min, signs out other sessions), appearance, user guide, API tokens page
+  (index/store 10/min/destroy; Sanctum format `{id}|{40 chars}`, sha256 hex stored, `tokenable_type`
+  `App\Models\User`). Sanctum's optional `token_prefix` + crc32 suffix is not added (PHP default prefix is empty;
+  the suffix is only for secret scanners). The API guard itself is still ⬜ (REST API below).
+- ⬜ Fortify's own reset-link / 2FA status strings aren't in `lang/*.json` yet (shown in English)
 
 ## CRM
 

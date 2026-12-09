@@ -63,6 +63,15 @@ pub fn strict_passwords() -> PasswordRule {
     PasswordRule::min(12).mixed_case().letters().numbers().symbols()
 }
 
+/// The browser's `passwordrules` hint for the rule in force (PHP `Password::defaults()->toPasswordRulesString()`).
+pub fn password_rules_hint() -> &'static str {
+    if laravel::config().app.env.is_production() {
+        "minlength: 12; required: lower; required: upper; required: digit; required: special;"
+    } else {
+        "minlength: 8;"
+    }
+}
+
 pub fn create() -> Application {
     configure().create()
 }

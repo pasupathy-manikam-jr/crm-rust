@@ -9,6 +9,7 @@ use serde_json::json;
 
 use crate::config::crm::crm;
 use crate::http::handlers::dashboard;
+use crate::http::handlers::two_factor::challenge;
 use crate::i18n;
 use crate::models::User;
 use crate::seeders::LOGINS;
@@ -43,7 +44,7 @@ pub async fn create(session: Session) -> Page {
 }
 
 /// Fortify's login with the PHP app's throttle (5 a minute per email and IP).
-pub async fn store(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Result<Redirect> {
+pub async fn store(auth: Auth<User>, session: Session, login: ValidRequest<Login>) -> laravel::Result<Redirect> {
     let limit = Limit::per_minute(5);
     let key = format!("login:{}|{}", login.email.to_lowercase(), login.request().ip());
     rate_limit::check(&key, limit).await??;
@@ -57,9 +58,6 @@ pub async fn store(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Res
         .as_deref()
         .is_some_and(|value| matches!(value, "on" | "1" | "true"));
 
-    // TODO(port): two-factor challenge redirect (Fortify RedirectIfTwoFactorAuthenticatable).
-
-    rate_limit::clear(&key).await?;
     // A language picked on the sign-in page carries over to the account.
     if let Some(locale) = login
         .request()
@@ -69,6 +67,15 @@ pub async fn store(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Res
     {
         update!(user { locale: Some(locale) }).await?;
     }
+
+    // Fortify `RedirectIfTwoFactorAuthenticatable`: the password is right; the code is asked for next.
+    if user.two_factor_enabled() {
+        session.put(challenge::LOGIN_ID, user.id);
+        session.put(challenge::LOGIN_REMEMBER, remember);
+        return Ok(Redirect::route(challenge::create, ()));
+    }
+
+    rate_limit::clear(&key).await?;
     auth.login(&user).remember(remember).await?;
 
     Ok(Redirect::intended(dashboard::show, ()))
