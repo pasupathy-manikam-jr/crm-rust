@@ -1,4 +1,12 @@
+pub mod accounts;
+pub mod activities;
+pub mod attachments;
+pub mod contacts;
 pub mod dashboard;
+pub mod deals;
+pub mod emails;
+pub mod leads;
 pub mod locale;
+pub mod notes;
 pub mod session;
 pub mod welcome;

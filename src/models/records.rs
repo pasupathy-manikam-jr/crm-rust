@@ -1,6 +1,6 @@
 //! The core CRM records: accounts, contacts, leads, deals and their pipeline stages.
 
-use laravel::model::{BelongsTo, HasMany, model};
+use laravel::model::{BelongsTo, Changes, Draft, HasMany, Hooks, model};
 use laravel::numeric::Decimal;
 use laravel::time::Timestamp;
 use laravel::time::civil::Date;
@@ -76,7 +76,7 @@ impl Stage {
     }
 }
 
-#[model]
+#[model(hooks)]
 pub struct Deal {
     pub id: u64,
     pub name: String,
@@ -102,6 +102,41 @@ pub struct Deal {
     pub stage: BelongsTo<Stage>,
     #[belongs_to]
     pub owner: BelongsTo<User>,
+}
+
+/// Entering a stage takes its probability unless one was given; won/lost stages close the deal, open ones reopen it.
+impl Hooks for Deal {
+    async fn creating(deal: &mut Draft<Self>) -> laravel::Result<()> {
+        let Some(stage_id) = deal.get(Deal::stage_id).copied() else {
+            return Ok(());
+        };
+        let stage = Stage::find_or_fail(stage_id).await?;
+        if deal.get(Deal::probability).is_none() {
+            deal.set(Deal::probability, stage.probability);
+        }
+        let closed_at = deal.get(Deal::closed_at).copied().flatten();
+        deal.set(
+            Deal::closed_at,
+            stage
+                .is_closed()
+                .then(|| closed_at.unwrap_or_else(|| laravel::now().timestamp())),
+        );
+        Ok(())
+    }
+
+    async fn updating(&mut self, changes: &Changes<Self>) -> laravel::Result<()> {
+        if !changes.has(Deal::stage_id) {
+            return Ok(());
+        }
+        let stage = Stage::find_or_fail(self.stage_id).await?;
+        if !changes.has(Deal::probability) {
+            self.probability = stage.probability;
+        }
+        self.closed_at = stage
+            .is_closed()
+            .then(|| self.closed_at.unwrap_or_else(|| laravel::now().timestamp()));
+        Ok(())
+    }
 }
 
 #[model]
