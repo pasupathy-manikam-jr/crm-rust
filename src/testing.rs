@@ -14,6 +14,7 @@ pub fn configure() -> ApplicationBuilder {
             ("APP_DEBUG", "true"),
             ("BCRYPT_ROUNDS", "4"),
             ("APP_PATH_PREFIX", ""),
+            ("APP_URL", "http://localhost"),
             ("DEMO_LOGINS", "true"),
             ("BROADCAST_CONNECTION", "discard"),
             ("CACHE_STORE", "memory"),

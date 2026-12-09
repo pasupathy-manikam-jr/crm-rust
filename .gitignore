@@ -20,3 +20,4 @@
 Thumbs.db
 /public/crm-rust
 /storage/logs/
+/.claude/worktrees/
